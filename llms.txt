@@ -1,0 +1,27 @@
+# llms.txt - Difference triangle sets
+
+> Read this before generating or submitting a record. All claims are untrusted until they pass the checker.
+
+## 1. Object and scope
+- A set of n rulers with k marks each, all starting at 0, with every difference between two marks of one ruler distinct across the whole set. The scope is the largest mark. Objective: smallest scope.
+- Range: 1 to 20 rulers, 3 to 8 marks per ruler (120 sizes). Marks are counted including 0. Papers often write (n, k) for n rulers with k + 1 marks.
+- `best_scope` is an upper bound on the optimum, `lower_bound` a lower bound. When they are equal the row is PROVED_OPTIMAL, or CLAIMED_OPTIMAL (claimed smallest, not proved smallest) if the lower bound is not peer reviewed.
+
+## 2. Status
+- VERIFIED: witness in table/witnesses/, passes the checker, independently reviewed (maintainer only). None yet.
+- STAGED: witness in submissions/, passes the checker, awaiting independent review. Not verified.
+- CITED: a published scope with its source; no witness stored.
+
+## 3. Commands (Python 3.12+, standard library only)
+1. python -I verifier/test_verifier.py
+2. python -I verifier/verify.py --file <witness>
+3. python -I verifier/verify.py --table-root .
+4. python -I verifier/check_submission_meta.py --submissions-root submissions
+
+## 4. Witness format
+File `DTS_<rulers>x<marks>_scope_<M>.txt`. Optional `#` header lines, then one ruler per line: marks from 0 upwards, strictly increasing, one space apart. ASCII, LF line endings. See SUBMISSION_FORMAT.md, section 6.
+
+## 5. Submitting
+- Add one new folder `submissions/<YYYY-MM-DD>-<slug>/` with the witness and HOW.md. Do not edit verifier/ in the same pull request; the maintainer updates table/.
+- Useful: a smaller scope for an OPEN row, or a first witness for a CITED row.
+- Disclose AI use (AI-Tools-Used, AI-Disclosure). Credit earlier authors and starting objects. No code, no local paths. See AI_POLICY.md and RULES.md.

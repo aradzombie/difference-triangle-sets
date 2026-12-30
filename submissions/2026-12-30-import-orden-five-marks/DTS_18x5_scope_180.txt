@@ -1,0 +1,24 @@
+# Difference triangle set: 18 rulers, 5 marks each, scope 180
+# Original-Authors: Tyler Satchel Orden
+# Source: doi:10.5281/zenodo.25180008, dts_18_4_scope180_perfect.txt
+# License: CC BY 4.0
+# Changes: this header added; marks written one ruler per line, one space apart, starting at 0; marks unchanged
+# Submitter: import (Josh Means); AI-Tools-Used: yes
+0 19 83 140 180
+0 26 103 148 179
+0 29 78 139 178
+0 4 75 162 177
+0 9 65 154 176
+0 6 105 137 175
+0 10 79 133 174
+0 12 98 142 172
+0 16 63 125 171
+0 13 104 147 170
+0 17 101 143 168
+0 14 94 146 166
+0 34 82 115 150
+0 1 59 114 119
+0 8 93 120 144
+0 2 92 129 165
+0 7 28 124 135
+0 3 53 141 159

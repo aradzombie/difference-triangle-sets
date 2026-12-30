@@ -1,0 +1,12 @@
+# Difference triangle set: 6 rulers, 6 marks each, scope 95
+# Original-Authors: Yuhao Liu (this set); scope 95 reported by J. B. Shearer in 2008
+# Source: doi:10.5281/zenodo.22079671, m65_paper.pdf, Appendix A, witness F
+# License: CC BY 4.0
+# Changes: this header added; marks written one ruler per line, one space apart, starting at 0; marks unchanged
+# Submitter: import (Josh Means); AI-Tools-Used: yes
+0 16 26 65 86 88
+0 5 25 61 78 89
+0 3 34 66 74 93
+0 7 48 54 83 92
+0 12 45 69 87 91
+0 1 15 52 82 95

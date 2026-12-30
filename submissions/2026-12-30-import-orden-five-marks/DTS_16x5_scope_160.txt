@@ -1,0 +1,22 @@
+# Difference triangle set: 16 rulers, 5 marks each, scope 160
+# Original-Authors: Tyler Satchel Orden
+# Source: doi:10.5281/zenodo.25180008, dts_16_4_scope160_perfect.txt
+# License: CC BY 4.0
+# Changes: this header added; marks written one ruler per line, one space apart, starting at 0; marks unchanged
+# Submitter: import (Josh Means); AI-Tools-Used: yes
+0 6 64 144 160
+0 24 77 126 159
+0 26 89 131 158
+0 2 92 153 157
+0 13 84 116 156
+0 7 57 108 152
+0 11 94 129 150
+0 1 74 120 149
+0 5 43 128 147
+0 10 55 121 146
+0 14 48 100 141
+0 9 79 115 133
+0 8 68 107 130
+0 12 88 110 125
+0 3 81 112 140
+0 17 47 114 134

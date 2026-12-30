@@ -1,0 +1,22 @@
+# Difference triangle set: 16 rulers, 7 marks each, scope 406
+# Original-Authors: Foundation-0/math0 contributors (GitHub: ahrazzle)
+# Source: https://github.com/Foundation-0/math0 at commit e416252, studies/difference-triangle-sets-wave2/data/n16k6.txt
+# License: Apache-2.0 (LICENSES/Apache-2.0.txt)
+# Changes: this header added; marks written one ruler per line, one space apart, starting at 0; marks unchanged
+# Submitter: import (Josh Means); AI-Tools-Used: yes
+0 22 64 201 213 365 406
+0 19 77 91 310 366 405
+0 24 85 196 335 370 404
+0 15 148 232 338 359 403
+0 11 125 176 259 356 402
+0 6 104 109 235 358 401
+0 7 82 163 281 355 400
+0 18 105 185 305 367 399
+0 23 112 178 241 373 398
+0 20 173 209 324 371 397
+0 4 117 210 300 368 396
+0 9 57 88 341 378 394
+0 3 144 260 268 360 390
+0 10 59 145 339 372 389
+0 1 71 147 316 354 383
+0 2 54 161 336 363 376

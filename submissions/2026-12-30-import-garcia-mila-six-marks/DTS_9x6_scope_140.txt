@@ -1,0 +1,15 @@
+# Difference triangle set: 9 rulers, 6 marks each, scope 140
+# Original-Authors: Pau Garcia-Mila
+# Source: doi:10.5281/zenodo.25544649, Six-mark-rulers.zip, 140-1199.txt
+# License: CC BY 4.0
+# Changes: this header added; marks written one ruler per line, one space apart, starting at 0; marks unchanged
+# Submitter: import (Josh Means); AI-Tools-Used: yes
+0 15 52 84 118 135
+0 5 31 87 111 122
+0 7 28 74 114 132
+0 1 44 99 109 138
+0 9 47 97 119 139
+0 4 27 75 116 128
+0 13 62 81 126 140
+0 6 36 96 121 129
+0 2 63 79 133 136

@@ -1,0 +1,12 @@
+# Difference triangle set: 6 rulers, 5 marks each, scope 60
+# Original-Authors: Pau Garcia-Mila (this set); the scope was reached earlier, see table/history.csv
+# Source: doi:10.5281/zenodo.25168208, Five-marks-data.zip, data/n6.txt
+# License: CC BY 4.0
+# Changes: this header added; marks written one ruler per line, one space apart, starting at 0; marks unchanged
+# Submitter: import (Josh Means); AI-Tools-Used: yes
+0 9 32 46 56
+0 2 33 44 60
+0 3 29 41 48
+0 1 18 40 53
+0 6 21 49 57
+0 4 34 54 59

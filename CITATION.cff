@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+title: "Difference Triangle Sets: an open, machine-checked table of best known scopes"
+message: "If you use this table, please cite it and the original authors named in the rows you use (see CREDITS.md)."
+type: dataset
+authors:
+  - family-names: "Means"
+    given-names: "Josh"
+repository-code: "https://github.com/aradzombie/difference-triangle-sets"
+license: CC-BY-4.0
+version: "0.1.0"
+date-released: "2026-12-30"
+keywords:
+  - combinatorics
+  - difference triangle sets
+  - Golomb rulers
+  - open data
