@@ -44,15 +44,35 @@ FORBIDDEN_KEYS = {
 # Text in a submission is data. Nothing in it is run or obeyed; these headers would claim a
 # result or an approval that only the checker and a maintainer can give.
 
-PLACEHOLDERS = {"", "none", "n/a", "na", "-", "unknown", "tbd", "anonymous", "me", "myself", "self"}
-FROM_SCRATCH = ("none", "n/a")
-# Headers that must name something real: a placeholder here would be trusted unchecked.
-NO_PLACEHOLDER_KEYS = ("Submitter", "Original-Authors", "Target-Parameters", "Reuse-Rights", "Verifier-Command")
+# The placeholder list shared by all three tables. Compared after trimming, collapsing spaces
+# and ignoring case, and also inside brackets or quotes ("<your name>", "[TBD]", "'xxx'").
+SHARED_PLACEHOLDERS = frozenset({
+    "", "tbd", "tba", "tbc", "to be determined", "to be announced", "todo", "fixme", "placeholder",
+    "anonymous", "anon", "unknown", "none", "n/a", "na", "xxx", "-", "--", "---", "?", "??", "???",
+    "fill in", "insert name", "your name", "example",
+})
+# Refused here before the shared list existed; kept so nothing that failed before passes now.
+EXTRA_PLACEHOLDERS = frozenset({"me", "myself", "self"})
+PLACEHOLDERS = SHARED_PLACEHOLDERS | EXTRA_PLACEHOLDERS
+WRAPPERS = ("<>", "[]", "()", "{}", '""', "''", "``")
+# Credit and identity headers: a placeholder here would be trusted unchecked. AI-Disclosure is
+# checked with AI-Tools-Used below.
+NO_PLACEHOLDER_KEYS = (
+    "Submitter", "Affiliation", "Original-Authors", "Digitized-By", "Source-Reference",
+    "Prior-Work-Credit", "Target-Parameters", "Reuse-Rights", "Verifier-Command",
+)
+# The exact forms SUBMISSION_FORMAT.md gives for "nothing to credit". Only these, after
+# normalize(); anything added after them ("None, except Smith 2012") names prior work.
+NONE_FORMS = {
+    "Digitized-By": frozenset({"none"}),
+    "Prior-Work-Credit": frozenset({"none", "none (from scratch)"}),
+}
+FROM_SCRATCH = NONE_FORMS["Prior-Work-Credit"]
+ORIGINAL = frozenset({"original construction"})
 WITNESS_KINDS = ("new-witness", "tie-witness")
 WITNESS_NAME = re.compile(r"DTS_([1-9][0-9]{0,3})x([1-9][0-9]?)_scope_([1-9][0-9]{0,9})[.]txt")
 FOLDER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$")
 ROOT_FILES = {"README.md", ".gitkeep"}
-ORIGINAL = ("original construction", "original work", "none")
 
 ALLOWED_TABLES = {
     "permutation-codes",
@@ -103,6 +123,25 @@ LOCAL_PATH_PATTERNS = (
     re.compile(r"(?i)/users/[a-z0-9._-]+/"),
     re.compile(r"(?i)/home/[a-z0-9._-]+/"),
 )
+
+
+def normalize(value: str) -> str:
+    """Trim, collapse runs of whitespace to one space, and ignore case."""
+    return " ".join(value.split()).casefold()
+
+
+def is_placeholder(value: str) -> bool:
+    """True if value is a placeholder word, alone or wrapped in brackets or quotes."""
+    text = normalize(value)
+    while True:
+        if text in PLACEHOLDERS:
+            return True
+        for left, right in WRAPPERS:
+            if len(text) >= 2 and text[0] == left and text[-1] == right:
+                text = normalize(text[1:-1])
+                break
+        else:
+            return False
 
 
 def check_text_hygiene(path: Path) -> list[str]:
@@ -196,7 +235,9 @@ def check_how_md(path: Path) -> list[str]:
             errors.append(
                 f"{path.name}: AI-Tools-Used is 'no' so AI-Disclosure must be exactly 'None'"
             )
-        if ai_used == "yes" and ai_disc.lower() in PLACEHOLDERS:
+        if ai_used == "unknown" and ai_disc and is_placeholder(ai_disc):
+            errors.append(f"{path.name}: AI-Disclosure '{ai_disc}' is a placeholder; say what you did and what is unknown")
+        if ai_used == "yes" and is_placeholder(ai_disc):
             errors.append(
                 f"{path.name}: AI-Tools-Used is 'yes' so AI-Disclosure must describe tools and checks"
             )
@@ -207,7 +248,9 @@ def check_how_md(path: Path) -> list[str]:
 
     for key in NO_PLACEHOLDER_KEYS:
         val = headers.get(key, "")
-        if val and val.lower() in PLACEHOLDERS:
+        if val and normalize(val) in NONE_FORMS.get(key, ()):
+            continue  # "None" really means none here
+        if val and is_placeholder(val):
             hint = ""
             if key == "Original-Authors":
                 hint = (" If you found the result yourself, write your own name here, the same as"
@@ -232,27 +275,34 @@ def _words(text: str) -> list[str]:
 def check_credit(name: str, headers: dict[str, str]) -> list[str]:
     """Flag a submission that builds on someone's entry or source but credits no one else.
 
-    Built on prior work: Prior-Work-Credit is not "None ..." or Source-Reference is not
-    "Original construction". Then Original-Authors must name someone other than the submitter.
+    Built on prior work: Prior-Work-Credit is not exactly "None" or "None (from scratch)", or
+    Source-Reference is not exactly "Original construction" (compared with normalize()). Text
+    after those phrases ("based on Smith 2012", "except ...") counts as naming prior work. Then
+    Original-Authors must name someone other than the submitter.
     """
     prior = headers.get("Prior-Work-Credit", "").strip()
     source = headers.get("Source-Reference", "").strip()
     authors = headers.get("Original-Authors", "").strip()
     if not prior or not source:
         return []  # reported above as missing
-    built_on_prior = not prior.lower().startswith(FROM_SCRATCH)
-    built_on_source = not source.lower().startswith(ORIGINAL)
+    built_on_prior = normalize(prior) not in FROM_SCRATCH
+    built_on_source = normalize(source) not in ORIGINAL
     if not (built_on_prior or built_on_source):
         return []
     own = set(_words(headers.get("Submitter", "")))
     others = [w for w in _words(authors) if w not in own and w not in PLACEHOLDERS]
-    if authors.lower() not in PLACEHOLDERS and others:
+    if not is_placeholder(authors) and others:
         return []
     what = f"Prior-Work-Credit '{prior}'" if built_on_prior else f"Source-Reference '{source}'"
+    exact = ""
+    if built_on_prior and normalize(prior).startswith("none"):
+        exact = " A from-scratch entry must read exactly 'None (from scratch)'; text after it is read as prior work."
+    elif not built_on_prior and normalize(source).startswith("original"):
+        exact = " An original construction must read exactly 'Original construction'; text after it is read as a source."
     return [
         f"{name}: {what} names a starting entry or source, but Original-Authors names no one "
         "besides the submitter. Add the people whose ruler, table entry or method you used to "
-        "Original-Authors, and name their entry in Prior-Work-Credit (see CONTRIBUTING.md, Credits)"
+        "Original-Authors, and name their entry in Prior-Work-Credit (see CONTRIBUTING.md, Credits)." + exact
     ]
 
 

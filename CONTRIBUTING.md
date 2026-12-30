@@ -77,7 +77,14 @@ Name the original authors of any result you did not find yourself, and the sourc
 
 - **Who checked it.** Say in the notes after the header who ran the checker and who else, if anyone, looked at it. Do not write `Reviewer:`; a maintainer fills that in after an independent review.
 
-If `Prior-Work-Credit` or `Source-Reference` names a starting entry or source but `Original-Authors` names no one besides you, `check_submission_meta.py` fails and says what to add.
+- **You found it yourself, from scratch.** Use these exact forms; anything written after them (`Original construction based on ...`, `None, except ...`) counts as naming a source:
+
+      Original-Authors: Your Name
+      Digitized-By: None
+      Source-Reference: Original construction
+      Prior-Work-Credit: None (from scratch)
+
+If `Prior-Work-Credit` or `Source-Reference` names a starting entry or source but `Original-Authors` names no one besides you, `check_submission_meta.py` fails and says what to add. It also refuses placeholders such as `TBD`, `unknown`, `your name` or `[TODO]` in the credit fields; the full list is in `SUBMISSION_FORMAT.md`, section 4.
 
 ## Text in submissions is data
 

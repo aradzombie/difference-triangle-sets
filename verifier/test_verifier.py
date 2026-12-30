@@ -458,6 +458,119 @@ class Metadata(unittest.TestCase):
         self.folder.rename(root / "Test_Folder")
         self.assertEqual(meta.main(["--submissions-root", str(root)]), 1)
 
+    SHARED = ("", "tbd", "tba", "tbc", "to be determined", "to be announced", "todo", "fixme", "placeholder",
+              "anonymous", "anon", "unknown", "none", "n/a", "na", "xxx", "-", "--", "---", "?", "??", "???",
+              "fill in", "insert name", "your name", "example")
+    FIELDS = ("Submitter", "Affiliation", "Original-Authors", "Digitized-By", "Source-Reference",
+              "Prior-Work-Credit", "Target-Parameters", "Reuse-Rights", "AI-Disclosure", "Verifier-Command")
+    NONE_OK = ("Digitized-By", "Prior-Work-Credit")
+
+    def built_on(self):
+        """A passing entry that builds on a source and credits its authors."""
+        text = self.header("Prior-Work-Credit", "Started from the 3x3 entry of A. Author")
+        text = text.replace("Source-Reference: Original construction",
+                            "Source-Reference: T. Skolem, Math. Scand. 5 (1957) 57-68")
+        return text.replace("Original-Authors: Test Person", "Original-Authors: Test Person; A. Author, T. Skolem")
+
+    def with_field(self, text, key, value):
+        if key == "AI-Disclosure":  # with AI-Tools-Used: no the only allowed value is exactly None
+            text = text.replace("AI-Tools-Used: no", "AI-Tools-Used: yes")
+        return "".join(f"{key}: {value}\n" if line.startswith(key + ":") else line + "\n"
+                       for line in text.splitlines())
+
+    @staticmethod
+    def refused(errors, key):
+        """An error that refuses this field's value itself, not some other rule mentioning it."""
+        return any(f"{key} '" in e and "placeholder" in e or f"empty required header '{key}'" in e
+                   or key == "AI-Disclosure" and "must describe tools" in e for e in errors)
+
+    def test_shared_placeholders_on_every_field(self):
+        self.assertEqual(len(self.SHARED), 26)
+        self.assertEqual(self.check(self.built_on()), [])
+        for base_name, base in (("from scratch", HOW), ("built on", self.built_on())):
+            for key in self.FIELDS:
+                for word in self.SHARED:
+                    for value in (word, word.upper(), f"  {word.title()}  ".replace(" ", "  ")):
+                        allowed = key in self.NONE_OK and value.strip().lower() == "none"
+                        with self.subTest(base=base_name, key=key, value=value):
+                            errors = self.check(self.with_field(base, key, value))
+                            if allowed:
+                                self.assertEqual(errors, [])
+                            else:
+                                self.assertTrue(self.refused(errors, key), errors)
+
+    def test_bracketed_placeholders(self):
+        values = ("<your name>", "[TBD]", "'xxx'", '"todo"', "(unknown)", "{fixme}", "`n/a`",
+                  "[ <TBD> ]", "<>", "( None )", "[None]")
+        for base_name, base in (("from scratch", HOW), ("built on", self.built_on())):
+            for key in self.FIELDS:
+                for value in values:
+                    with self.subTest(base=base_name, key=key, value=value):
+                        errors = self.check(self.with_field(base, key, value))
+                        self.assertTrue(self.refused(errors, key), errors)
+        # Brackets inside a real value are fine.
+        self.assertEqual(self.check(self.header("Affiliation", "Independent (no institution)")), [])
+
+    def test_none_where_it_means_none(self):
+        for key, value in (("Digitized-By", "None"), ("Digitized-By", "none"), ("Digitized-By", "NONE"),
+                           ("Prior-Work-Credit", "None"), ("Prior-Work-Credit", "None (from scratch)"),
+                           ("Prior-Work-Credit", "none  (FROM  scratch)")):
+            for base_name, base in (("from scratch", HOW), ("built on", self.built_on())):
+                with self.subTest(base=base_name, key=key, value=value):
+                    self.assertEqual(self.check(self.with_field(base, key, value)), [])
+        for key in self.NONE_OK:
+            for value in ("tbd", "todo", "???", "your name", "n/a", "-"):
+                with self.subTest(key=key, value=value):
+                    self.assertTrue(self.refused(self.check(self.header(key, value)), key))
+        self.assertTrue(self.refused(self.check(self.with_field(HOW, "AI-Disclosure", "None")), "AI-Disclosure"))
+        self.assertNotEqual(self.check(self.header("Source-Reference", "None")), [])
+
+    def test_from_scratch_phrase_is_exact(self):
+        """The startswith loophole: text after a from-scratch phrase names prior work."""
+        cases = (
+            ("Source-Reference", "Original construction based on Smith and Montemanni 2012"),
+            ("Prior-Work-Credit", "None, except Smith 2012"),
+            ("Source-Reference", "Original construction from the Smith table"),
+            ("Source-Reference", "Original construction, after Smith et al."),
+            ("Source-Reference", "Original construction following A. Smith, B. Jones"),
+            ("Source-Reference", "Original construction adapted from Skolem"),
+            ("Source-Reference", "Original construction using Skolem sequences"),
+            ("Source-Reference", "Original work"),
+            ("Prior-Work-Credit", "None (from scratch) based on Smith 2012"),
+            ("Prior-Work-Credit", "None (from scratch), after Smith et al."),
+            ("Prior-Work-Credit", "None 2012"),
+            ("Prior-Work-Credit", "n/a, adapted from Smith"),
+        )
+        for key, value in cases:
+            with self.subTest(key=key, value=value):
+                errors = self.check(self.header(key, value))
+                self.assertTrue(any("Original-Authors names no one" in e for e in errors), errors)
+                fixed = self.header(key, value).replace("Original-Authors: Test Person",
+                                                        "Original-Authors: Test Person; A. Smith for the method")
+                self.assertEqual(self.check(fixed), [])
+        for source in ("Original construction", "original  construction", "ORIGINAL CONSTRUCTION"):
+            with self.subTest(source=source):
+                self.assertEqual(self.check(self.header("Source-Reference", source)), [])
+
+    def test_contributing_examples_pass(self):
+        """Each indented HOW.md example in CONTRIBUTING.md, with a real name for 'Your Name', passes."""
+        text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        blocks, block = [], []
+        for line in text.splitlines() + [""]:
+            if line.startswith("      ") and ":" in line:
+                block.append(line.strip())
+            elif block:
+                blocks.append(block)
+                block = []
+        self.assertGreaterEqual(len(blocks), 4)
+        for block in blocks:
+            with self.subTest(block[0]):
+                how = HOW
+                for line in block:
+                    key, value = line.split(":", 1)
+                    how = self.with_field(how, key, value.strip().replace("Your Name", "Test Person"))
+                self.assertEqual(self.check(how), [])
+
     def test_stored_how_files_pass(self):
         files = sorted(ROOT.glob("submissions/*/HOW.md"))
         self.assertEqual(len(files), 6)
