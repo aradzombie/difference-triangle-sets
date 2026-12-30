@@ -1,6 +1,6 @@
 # Corrections
 
-Every correction to this table is logged here: the date, what was wrong, who caught it and what changed. Entries are never removed. The full record of each row stays in `table/history.csv`. To report a problem, see "Corrections and retractions" in `CONTRIBUTING.md`.
+Every correction to this table is logged here: the date, what was wrong, who caught it and what changed. Entries are never removed. The full record of each row stays in `table/history.csv`. To report a problem, see "Corrections and retractions" in `CONTRIBUTING.md`. For why we ask so carefully about credit, see "Why we ask about credit" in `CONTRIBUTING.md`.
 
 | Date | What was wrong | Who caught it | What changed |
 | --- | --- | --- | --- |

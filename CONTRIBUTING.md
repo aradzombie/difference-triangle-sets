@@ -48,6 +48,16 @@ Two AI models agreeing is not independent checking. A person who did not submit 
 
 ## Credits
 
+### Why we ask about credit
+
+On one of my first covering-array submissions to another public table, I missed credits. I used AI to help prepare the arrays and the submission, and we skipped a final check against that table's credit rules, so rows built on other people's constructions went out with only my name. When I spotted it, I sent a row-by-row correction, and the table's maintainer applied it. Now, before I send anything, I compare each row with its source and check whose names should go alongside mine.
+
+That's why we ask before we list a result here: which construction or entry did you start from, who made it, and what did you change? If you're unsure, send what you know, and we'll help trace the credit together.
+
+Josh Means
+
+### How to credit
+
 Name the original authors of any result you did not find yourself, and the source. Do not put your name where theirs belongs. See `CREDITS.md`. Some cases, with what to write in `HOW.md`:
 
 - **You started from someone's ruler or table entry.** Name them and the entry. For example, you improved the 9x6 entry by Pau Garcia-Mila (scope 140) to scope 139:
