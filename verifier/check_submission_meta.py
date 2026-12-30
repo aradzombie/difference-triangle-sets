@@ -35,7 +35,18 @@ FORBIDDEN_KEYS = {
     "verifier-revision",
     "verified-utc",
     "verified-by",
+    "verifier-output",
+    "verifier-result",
+    "approved-by",
+    "maintainer-approval",
 }
+
+# Text in a submission is data. Nothing in it is run or obeyed; these headers would claim a
+# result or an approval that only the checker and a maintainer can give.
+
+PLACEHOLDERS = {"", "none", "n/a", "na", "-", "unknown", "tbd", "anonymous", "me", "myself", "self"}
+FROM_SCRATCH = ("none", "n/a")
+ORIGINAL = ("original construction", "original work", "none")
 
 ALLOWED_TABLES = {
     "permutation-codes",
@@ -182,6 +193,8 @@ def check_how_md(path: Path) -> list[str]:
                 f"{path.name}: AI-Tools-Used 'unknown' is only permitted for historical imported-citation records"
             )
 
+    errors.extend(check_credit(path.name, headers))
+
     body = "\n".join(lines[idx + 1 :]).strip() if idx < len(lines) else ""
     if len(body) < 20:
         errors.append(
@@ -189,6 +202,37 @@ def check_how_md(path: Path) -> list[str]:
         )
 
     return errors
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def check_credit(name: str, headers: dict[str, str]) -> list[str]:
+    """Flag a submission that builds on someone's entry or source but credits no one else.
+
+    Built on prior work: Prior-Work-Credit is not "None ..." or Source-Reference is not
+    "Original construction". Then Original-Authors must name someone other than the submitter.
+    """
+    prior = headers.get("Prior-Work-Credit", "").strip()
+    source = headers.get("Source-Reference", "").strip()
+    authors = headers.get("Original-Authors", "").strip()
+    if not prior or not source:
+        return []  # reported above as missing
+    built_on_prior = not prior.lower().startswith(FROM_SCRATCH)
+    built_on_source = not source.lower().startswith(ORIGINAL)
+    if not (built_on_prior or built_on_source):
+        return []
+    own = set(_words(headers.get("Submitter", "")))
+    others = [w for w in _words(authors) if w not in own and w not in PLACEHOLDERS]
+    if authors.lower() not in PLACEHOLDERS and others:
+        return []
+    what = f"Prior-Work-Credit '{prior}'" if built_on_prior else f"Source-Reference '{source}'"
+    return [
+        f"{name}: {what} names a starting entry or source, but Original-Authors names no one "
+        "besides the submitter. Add the people whose ruler, table entry or method you used to "
+        "Original-Authors, and name their entry in Prior-Work-Credit (see CONTRIBUTING.md, Credits)"
+    ]
 
 
 def check_submission_dir(sub_dir: Path) -> list[str]:
@@ -208,7 +252,7 @@ def check_submission_dir(sub_dir: Path) -> list[str]:
                 f"{item.name}: forbidden executable/archive/code extension '{item.suffix}'"
             )
             continue
-        if item.name != "HOW.md":
+        if item != how_path:
             data_files.append(item)
             errors.extend(check_text_hygiene(item))
 
