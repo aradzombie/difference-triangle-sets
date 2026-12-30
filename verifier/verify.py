@@ -219,9 +219,15 @@ def check_table(root):
     for base in ("table/witnesses", "submissions"):
         for path in sorted((root / base).rglob("*")):
             rel = path.relative_to(root).as_posix()
-            if not path.is_file() or path.name in ("HOW.md", ".gitkeep", "README.md"):
+            if not path.is_file():
                 continue
+            depth = len(path.relative_to(root / base).parts)
+            if depth == 1 and path.name in (".gitkeep", "README.md"):
+                continue  # only directly in table/witnesses/ or submissions/
+            if base == "submissions" and depth == 2 and path.name == "HOW.md":
+                continue  # each submission's own HOW.md, checked by check_submission_meta.py
             try:
+                need(path.name.lower() != "how.md", "HOW.md is allowed only directly in submissions/<folder>/")
                 n, marks, scope, _, form = check_file(path)
                 need(form not in forms, f"same set as {forms.get(form)}, up to order and mirror image")
                 forms[form] = rel

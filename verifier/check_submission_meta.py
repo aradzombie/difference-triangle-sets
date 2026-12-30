@@ -46,6 +46,12 @@ FORBIDDEN_KEYS = {
 
 PLACEHOLDERS = {"", "none", "n/a", "na", "-", "unknown", "tbd", "anonymous", "me", "myself", "self"}
 FROM_SCRATCH = ("none", "n/a")
+# Headers that must name something real: a placeholder here would be trusted unchecked.
+NO_PLACEHOLDER_KEYS = ("Submitter", "Original-Authors", "Target-Parameters", "Reuse-Rights", "Verifier-Command")
+WITNESS_KINDS = ("new-witness", "tie-witness")
+WITNESS_NAME = re.compile(r"DTS_([1-9][0-9]{0,3})x([1-9][0-9]?)_scope_([1-9][0-9]{0,9})[.]txt")
+FOLDER_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$")
+ROOT_FILES = {"README.md", ".gitkeep"}
 ORIGINAL = ("original construction", "original work", "none")
 
 ALLOWED_TABLES = {
@@ -118,12 +124,9 @@ def check_text_hygiene(path: Path) -> list[str]:
     return errors
 
 
-def check_how_md(path: Path) -> list[str]:
+def read_headers(path: Path) -> tuple[dict[str, str], list[str], list[str], int]:
+    """Parse the 'Key: value' block. Return (headers, errors, lines, index of the blank line)."""
     errors: list[str] = []
-    if not path.is_file():
-        return [f"missing required file: {path.name}"]
-
-    errors.extend(check_text_hygiene(path))
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
 
     headers: dict[str, str] = {}
@@ -146,10 +149,19 @@ def check_how_md(path: Path) -> list[str]:
             errors.append(
                 f"{path.name}: forbidden self-verification header '{key}' (maintainers only)"
             )
-        if key in headers:
-            errors.append(f"{path.name}: duplicate header '{key}'")
+        if low in {k.lower() for k in headers}:
+            errors.append(f"{path.name}: duplicate header '{key}' (header names are compared ignoring case)")
         headers[key] = val
         idx += 1
+    return headers, errors, lines, idx
+
+
+def check_how_md(path: Path) -> list[str]:
+    if not path.is_file():
+        return [f"missing required file: {path.name}"]
+    errors = check_text_hygiene(path)
+    headers, header_errors, lines, idx = read_headers(path)
+    errors.extend(header_errors)
 
     for req in REQUIRED_KEYS:
         if req not in headers or not headers[req]:
@@ -184,7 +196,7 @@ def check_how_md(path: Path) -> list[str]:
             errors.append(
                 f"{path.name}: AI-Tools-Used is 'no' so AI-Disclosure must be exactly 'None'"
             )
-        if ai_used == "yes" and (not ai_disc or ai_disc.lower() in {"none", "n/a", "tbd"}):
+        if ai_used == "yes" and ai_disc.lower() in PLACEHOLDERS:
             errors.append(
                 f"{path.name}: AI-Tools-Used is 'yes' so AI-Disclosure must describe tools and checks"
             )
@@ -192,6 +204,15 @@ def check_how_md(path: Path) -> list[str]:
             errors.append(
                 f"{path.name}: AI-Tools-Used 'unknown' is only permitted for historical imported-citation records"
             )
+
+    for key in NO_PLACEHOLDER_KEYS:
+        val = headers.get(key, "")
+        if val and val.lower() in PLACEHOLDERS:
+            hint = ""
+            if key == "Original-Authors":
+                hint = (" If you found the result yourself, write your own name here, the same as"
+                        " Submitter; otherwise name the people whose work it is")
+            errors.append(f"{path.name}: {key} '{val}' is a placeholder; give a real value.{hint}")
 
     errors.extend(check_credit(path.name, headers))
 
@@ -243,7 +264,7 @@ def check_submission_dir(sub_dir: Path) -> list[str]:
     how_path = sub_dir / "HOW.md"
     errors.extend(check_how_md(how_path))
 
-    data_files = []
+    witnesses = []
     for item in sorted(sub_dir.rglob("*")):
         if item.is_dir():
             continue
@@ -252,21 +273,28 @@ def check_submission_dir(sub_dir: Path) -> list[str]:
                 f"{item.name}: forbidden executable/archive/code extension '{item.suffix}'"
             )
             continue
-        if item != how_path:
-            data_files.append(item)
-            errors.extend(check_text_hygiene(item))
+        if item == how_path:
+            continue
+        rel = item.relative_to(sub_dir).as_posix()
+        if item.name.lower() == "how.md":
+            # Only the top-level HOW.md is read as metadata; a nested one would be skipped by
+            # verify.py and never header-checked here, so it is not allowed at all.
+            errors.append(
+                f"{rel}: HOW.md is allowed only directly in submissions/<folder>/, not in a subfolder"
+            )
+            continue
+        errors.extend(check_text_hygiene(item))
+        if WITNESS_NAME.fullmatch(item.name):
+            witnesses.append(item)
 
-    if not data_files:
-        # Allowed only for imported-citation or correction without witness file
-        if how_path.is_file():
-            txt = how_path.read_text(encoding="utf-8", errors="replace")
-            if (
-                "Submission-Kind: new-witness" in txt
-                or "Submission-Kind: tie-witness" in txt
-            ):
-                errors.append(
-                    f"{sub_dir.name}: witness submission contains no data file besides HOW.md"
-                )
+    # Allowed only for imported-citation or correction without witness file
+    if how_path.is_file() and not witnesses:
+        kind = read_headers(how_path)[0].get("Submission-Kind", "")
+        if kind in WITNESS_KINDS:
+            errors.append(
+                f"{sub_dir.name}: {kind} submission contains no witness file "
+                "(DTS_<rulers>x<marks>_scope_<M>.txt) besides HOW.md"
+            )
 
     return errors
 
@@ -293,8 +321,17 @@ def main(argv: list[str] | None = None) -> int:
         if not root.exists():
             print(f"PASS: no submissions directory at {root} (nothing to check).")
             return 0
-        subdirs = [p for p in sorted(root.iterdir()) if p.is_dir()]
-        if not subdirs:
+        subdirs = []
+        for p in sorted(root.iterdir()):
+            if p.is_dir():
+                if not FOLDER_RE.match(p.name):
+                    all_errors.append(f"{p.name}: folder name must be <YYYY-MM-DD>-<slug> (lowercase)")
+                subdirs.append(p)
+            elif p.name not in ROOT_FILES:
+                all_errors.append(
+                    f"{p.name}: file directly in {root.name}/; put it in a submission folder with a HOW.md"
+                )
+        if not subdirs and not all_errors:
             print(f"PASS: no submission folders under {root}.")
             return 0
         for sd in subdirs:

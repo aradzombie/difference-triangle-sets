@@ -121,6 +121,9 @@ Verifier-Command: <Exact local python -I command run by submitter>
 Forbidden in `HOW.md` (automatically rejected by `check_submission_meta.py`):
 - Any self-verification header (`Status: VERIFIED`, `Reviewer:`, `Verifier-Revision:`, `Verified-UTC:`, `Verified-By:`) or claimed result or approval (`Verifier-Output:`, `Verifier-Result:`, `Approved-By:`, `Maintainer-Approval:`).
 - A `Prior-Work-Credit` or `Source-Reference` that names a starting entry or source while `Original-Authors` names no one besides the submitter.
+- A placeholder (`TBD`, `None`, `unknown`, `anonymous`, `me`, `-` and similar) in `Submitter`, `Original-Authors`, `Target-Parameters`, `Reuse-Rights` or `Verifier-Command`. If you found the result yourself, you are the original author: write your own name in `Original-Authors`, the same as `Submitter`.
+- A header repeated, even with different capitals.
+- A second `HOW.md` anywhere below the submission folder. Only `submissions/<YYYY-MM-DD>-<slug>/HOW.md` is read; a `new-witness` or `tie-witness` submission must also hold at least one `DTS_<rulers>x<marks>_scope_<M>.txt` file.
 - Missing `AI-Tools-Used` or `AI-Disclosure`, or inconsistent pairs (`AI-Tools-Used: no` must pair with `AI-Disclosure: None`; `yes` must include a non-empty description).
 - Local filesystem paths (`C:\Users\...`, `/Users/...`, `/home/...`), credentials, private prompts, or correspondence.
 - Executable code, scripts, notebooks, or binary files inside `submissions/` or `table/witnesses/`.

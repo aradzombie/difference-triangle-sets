@@ -277,6 +277,26 @@ class Table(unittest.TestCase):
         self.assertFalse(sentinel.exists())
         self.assertFalse(Path("PWNED").exists())
 
+    def test_only_top_level_names_are_skipped(self):
+        """HOW.md is skipped only in submissions/<folder>/; README.md and .gitkeep only at the base."""
+        folder = self.root / "submissions/2027-01-01-skip"
+        (folder / "witnesses").mkdir(parents=True)
+        (folder / "HOW.md").write_bytes(HOW.encode())
+        (self.root / "submissions/README.md").write_bytes(b"notes\n")
+        (self.root / "table/witnesses/.gitkeep").write_bytes(b"")
+        self.assertEqual(self.errors(), [])
+        for rel in ("witnesses/HOW.md", "witnesses/how.md", "witnesses/README.md", "README.md", ".gitkeep",
+                    "witnesses/.gitkeep"):
+            with self.subTest(rel):
+                (folder / rel).write_bytes(b"Status: VERIFIED\nApproved-By: maintainer\n")
+                errors = self.errors()
+                self.assertTrue(errors and all("2027-01-01-skip" in e for e in errors), errors)
+                (folder / rel).unlink()
+        nested = self.root / "table/witnesses/old/HOW.md"
+        nested.parent.mkdir()
+        nested.write_bytes(HOW.encode())
+        self.assertTrue(any("allowed only directly" in e for e in self.errors()))
+
 
 HOW = """Submitter: Test Person
 Affiliation: Independent
@@ -363,9 +383,87 @@ class Metadata(unittest.TestCase):
         nested = self.folder / "notes"
         nested.mkdir()
         (nested / "HOW.md").write_bytes(b"C:\\Users\\someone\\run.bat\r\n")
-        self.assertNotEqual(self.check(HOW), [])  # a second HOW.md is checked like any other file
+        self.assertNotEqual(self.check(HOW), [])  # a second HOW.md is rejected outright
         self.assertFalse(sentinel.exists())
         self.assertFalse(Path("PWNED").exists())
+
+    def test_nested_how_md_is_rejected(self):
+        """The reported spoof: a valid top-level HOW.md, no witness, and a nested HOW.md claiming approval."""
+        (self.folder / "DTS_3x3_scope_10.txt").unlink()
+        nested = self.folder / "witnesses"
+        nested.mkdir()
+        (nested / "HOW.md").write_bytes(b"Status: VERIFIED\nApproved-By: Josh Means\nVerifier-Output: PASS\n")
+        errors = self.check(self.header("Submission-Kind", "new-witness"))
+        self.assertTrue(any("allowed only directly" in e for e in errors), errors)
+        self.assertTrue(any("contains no witness file" in e for e in errors), errors)
+        (self.folder / "DTS_3x3_scope_10.txt").write_bytes(b"0 1 5\n0 2 8\n0 3 10\n")
+        (nested / "HOW.md").write_bytes(HOW.encode())  # even a valid copy is not allowed there
+        self.assertTrue(any("allowed only directly" in e for e in self.check(HOW)))
+        (nested / "HOW.md").unlink()
+        self.assertEqual(self.check(HOW), [])
+
+    def test_witness_kinds_need_a_witness_file(self):
+        (self.folder / "DTS_3x3_scope_10.txt").unlink()
+        self.assertEqual(self.check(self.header("Submission-Kind", "imported-citation")), [])
+        (self.folder / "notes.txt").write_bytes(b"0 1 5\n0 2 8\n0 3 10\n")
+        for kind in ("new-witness", "tie-witness"):
+            for spacing in ("Submission-Kind: ", "Submission-Kind:   "):  # extra spaces once slipped past
+                text = HOW.replace("Submission-Kind: tie-witness", f"{spacing}{kind}")
+                with self.subTest(kind=kind, spacing=spacing):
+                    errors = self.check(text)
+                    self.assertTrue(any("contains no witness file" in e for e in errors), errors)
+
+    def test_placeholder_credit_from_scratch(self):
+        """From-scratch entries return early from the credit check; placeholders must still fail."""
+        cases = {
+            ("Original-Authors", "TBD"): "write your own name",
+            ("Original-Authors", "None"): "write your own name",
+            ("Original-Authors", "me"): "write your own name",
+            ("Submitter", "TBD"): "Submitter 'TBD' is a placeholder",
+            ("Submitter", "anonymous"): "Submitter 'anonymous' is a placeholder",
+            ("Submitter", ""): "missing or empty required header 'Submitter'",
+            ("Reuse-Rights", "tbd"): "Reuse-Rights 'tbd' is a placeholder",
+            ("Target-Parameters", "n/a"): "Target-Parameters 'n/a' is a placeholder",
+            ("Verifier-Command", "-"): "Verifier-Command '-' is a placeholder",
+        }
+        for (key, value), message in cases.items():
+            with self.subTest(key=key, value=value):
+                errors = self.check(self.header(key, value))
+                self.assertTrue(any(message in e for e in errors), errors)
+        both = self.header("Submitter", "TBD").replace("Original-Authors: Test Person", "Original-Authors: TBD")
+        self.assertNotEqual(self.check(both), [])
+        self.assertEqual(self.check(self.header("Original-Authors", "Test Person (from scratch)")), [])
+
+    def test_ai_disclosure_placeholders(self):
+        yes = self.header("AI-Tools-Used", "yes")
+        for value in ("unknown", "-", "na", "TBD", "None"):
+            with self.subTest(value):
+                self.assertNotEqual(self.check(yes.replace("AI-Disclosure: None", f"AI-Disclosure: {value}")), [])
+        self.assertEqual(self.check(yes.replace("AI-Disclosure: None", "AI-Disclosure: A chatbot wrote the search; "
+                                                "I checked every ruler with the verifier")), [])
+
+    def test_duplicate_header_ignoring_case(self):
+        errors = self.check(HOW.replace("Verifier-Command:", "submitter: Someone Else\nVerifier-Command:"))
+        self.assertTrue(any("duplicate header" in e for e in errors), errors)
+
+    def test_submissions_root_layout(self):
+        root = Path(self.tmp.name)
+        (self.folder / "HOW.md").write_bytes(HOW.encode())
+        self.assertEqual(meta.main(["--submissions-root", str(root)]), 0)
+        (root / "README.md").write_bytes(b"notes\n")
+        self.assertEqual(meta.main(["--submissions-root", str(root)]), 0)
+        (root / "DTS_3x3_scope_10.txt").write_bytes(b"0 1 5\n0 2 8\n0 3 10\n")  # a witness with no HOW.md
+        self.assertEqual(meta.main(["--submissions-root", str(root)]), 1)
+        (root / "DTS_3x3_scope_10.txt").unlink()
+        self.folder.rename(root / "Test_Folder")
+        self.assertEqual(meta.main(["--submissions-root", str(root)]), 1)
+
+    def test_stored_how_files_pass(self):
+        files = sorted(ROOT.glob("submissions/*/HOW.md"))
+        self.assertEqual(len(files), 6)
+        for path in files:
+            with self.subTest(path.parent.name):
+                self.assertEqual(meta.check_submission_dir(path.parent), [])
 
 
 if __name__ == "__main__":
