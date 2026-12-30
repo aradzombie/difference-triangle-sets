@@ -37,6 +37,8 @@ This specification defines the machine-checkable file, CSV, witness, and provena
     top2.py             # Record and best-by-someone-else columns
     grid.py             # The scope grid in README.md
     test_verifier.py    # Mandatory positive + broken-copy negative-control self-tests
+    history_guard.py    # table/history.csv only grows; code and data change apart (CI runs the base's copy)
+    test_history_guard.py  # Its broken-copy tests: edited, deleted, reordered rows, missing reasons, missing base
 ```
 
 ---

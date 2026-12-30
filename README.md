@@ -57,7 +57,7 @@ This area moves quickly. Many of the 6, 7 and 8 mark values date from December 2
 | File | What it holds |
 | --- | --- |
 | [`table/dts.csv`](table/dts.csv) | One row per size: best scope, lower bound, sources, credit, witness |
-| [`table/history.csv`](table/history.csv) | Earlier results for each size that we found, with who and when |
+| [`table/history.csv`](table/history.csv) | Earlier results for each size that we found, with who and when; rows are only added at the end |
 | `submissions/` | The rulers themselves, one folder per source, each with a `HOW.md` |
 | `table/witnesses/` | Rulers promoted after independent review (none yet) |
 
@@ -67,12 +67,14 @@ Each row shows the record (`record_value`, `record_holder`, `record_utc`) and `b
 
 Needs Python 3.12 or later and nothing else. From the top folder:
 
-    python -I verifier/verify.py --table-root .
-    python -I verifier/verify.py --file submissions/2026-12-30-import-garcia-mila-six-marks/DTS_7x6_scope_109.txt
-    python -I verifier/test_verifier.py
-    python -I verifier/check_submission_meta.py --submissions-root submissions
+    python -I -B verifier/verify.py --table-root .
+    python -I -B verifier/verify.py --file submissions/2026-12-30-import-garcia-mila-six-marks/DTS_7x6_scope_109.txt
+    python -I -B verifier/test_verifier.py
+    python -I -B verifier/test_history_guard.py
+    python -I -B verifier/check_submission_meta.py --submissions-root submissions
+    python -I -B verifier/history_guard.py --base <earlier commit>
 
-The first command recomputes every difference of every stored set, checks file digests, and checks that the table and its history agree. It exits with a nonzero code if anything fails. The tests make broken copies (a moved mark, a repeated difference, a wrong scope and others) and confirm that each is rejected.
+The first command recomputes every difference of every stored set, checks file digests, and checks that the table and its history agree. It exits with a nonzero code if anything fails. The tests make broken copies (a moved mark, a repeated difference, a wrong scope and others) and confirm that each is rejected. The history guard checks that `table/history.csv` only grew since the earlier commit (no edited, deleted or reordered rows) and that code and data did not change together; its tests build broken copies of that kind too. Once the repository is published, main will be PR-only, with no force pushes and this check required; that is a launch step and is not switched on yet.
 
 ## Simple lower bound
 

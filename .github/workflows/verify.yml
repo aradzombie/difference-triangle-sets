@@ -22,18 +22,50 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Enforce code-vs-data PR separation (RULES.md / AI_POLICY.md)
-        if: github.event_name == 'pull_request'
+      # Base commit for both guards: the PR base, or the commit main pointed at before this push.
+      # Never HEAD~1: a force push or a rewrite must not choose its own base.
+      - name: Choose the base commit (fail closed)
+        id: base
         shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
-          CHANGED="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          set -euo pipefail
+          if [[ "$EVENT" == "pull_request" ]]; then BASE="$PR_BASE"; else BASE="$PUSH_BEFORE"; fi
+          if [[ "$EVENT" == "push" && "$BASE" =~ ^0+$ ]]; then
+            if git cat-file -e HEAD:table/history.csv 2>/dev/null; then
+              echo "FIRST PUSH: github.event.before is all zeros, so there is no earlier main to compare with."
+              echo "table/history.csv is new in this push; the append-only and code-vs-data checks are NOT applied to it."
+              echo "Every later push and pull request is checked against its base."
+              echo "first=1" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "FAIL: first push without table/history.csv"; exit 1
+          fi
+          if [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "FAIL: base commit '$BASE' is not in this clone (force push or history rewrite?)."
+            echo "Failing closed: there is no fallback base. Restore main and push again."
+            exit 1
+          fi
+          echo "first=0" >> "$GITHUB_OUTPUT"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "Base commit: $BASE; head: $(git rev-parse HEAD)"
+
+      - name: Enforce code-vs-data separation (RULES.md / AI_POLICY.md), pull requests and pushes
+        if: steps.base.outputs.first == '0'
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          CHANGED="$(git diff --name-only --no-renames "$BASE_SHA" HEAD)"
           TOUCHES_VERIFIER=0
           TOUCHES_DATA=0
           while IFS= read -r path; do
             [[ -z "$path" ]] && continue
-            if [[ "$path" == verifier/* || "$path" == .github/workflows/* ]]; then
+            if [[ "$path" == verifier/* || "$path" == .github/* ]]; then
               TOUCHES_VERIFIER=1
             fi
             if [[ "$path" == table/* || "$path" == submissions/* ]]; then
@@ -41,22 +73,44 @@ jobs:
             fi
           done <<< "$CHANGED"
           if [[ "$TOUCHES_VERIFIER" -eq 1 && "$TOUCHES_DATA" -eq 1 ]]; then
-            echo "FAIL: PR modifies verifier/CI code and table/submission data together. Review code changes separately from records."
+            echo "FAIL: this change modifies verifier/CI code and table/submission data together. Review code changes separately from records."
             exit 1
           fi
-          echo "PASS: Code-vs-data PR separation holds."
+          echo "PASS: Code-vs-data separation holds."
+
+      # The guard is taken from the BASE commit, not from this change, so a change cannot
+      # loosen the check that judges it. If the base predates the guard, history.csv must not change.
+      - name: History is append-only (run with the base commit's own guard)
+        if: steps.base.outputs.first == '0'
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          GUARD="$RUNNER_TEMP/history_guard_base.py"
+          if git show "$BASE_SHA:verifier/history_guard.py" > "$GUARD" 2>/dev/null; then
+            python -I -B "$GUARD" --repo . --base "$BASE_SHA" --head HEAD
+          elif git diff --quiet "$BASE_SHA" HEAD -- table/history.csv; then
+            echo "PASS (bootstrap): the base has no history guard yet, and table/history.csv is unchanged."
+          else
+            echo "FAIL: the base has no history guard, so table/history.csv may not change in this change."
+            exit 1
+          fi
 
       - name: Run verifier positive & broken-copy negative-control self-tests
-        run: python -I verifier/test_verifier.py
+        run: python -I -B verifier/test_verifier.py
+
+      - name: Run history-guard self-tests (edits, deletions, reorders, missing reasons, missing base)
+        run: python -I -B verifier/test_history_guard.py
 
       - name: Run record-display self-test
-        run: python -I verifier/top2.py --self-test
+        run: python -I -B verifier/top2.py --self-test
 
       - name: Verify the table, the history and every witness file
-        run: python -I verifier/verify.py --table-root .
+        run: python -I -B verifier/verify.py --table-root .
 
       - name: Check that the README grid matches the table
-        run: python -I verifier/grid.py --check
+        run: python -I -B verifier/grid.py --check
 
       - name: Check submission metadata, AI disclosure, and file hygiene
-        run: python -I verifier/check_submission_meta.py --submissions-root submissions
+        run: python -I -B verifier/check_submission_meta.py --submissions-root submissions

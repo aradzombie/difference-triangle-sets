@@ -22,10 +22,15 @@ def order(row):
     return int(row["value"]), date == "unknown", date, row["status"] != "VERIFIED", row["entry_id"]
 
 
+def retracted(rows):
+    """Entry ids named by a later RETRACTED entry (history only grows, so retraction is a new row)."""
+    return {r.get("supersedes_entry_id") for r in rows if r["record_state"] == "RETRACTED"} - {None, ""}
+
+
 def top2(rows):
-    groups = {}
+    groups, gone = {}, retracted(rows)
     for row in rows:
-        if row["record_state"] in ("ACTIVE", "SUPERSEDED") and row["status"] != "RETRACTED":
+        if row["record_state"] in ("ACTIVE", "SUPERSEDED") and row["status"] != "RETRACTED" and row["entry_id"] not in gone:
             groups.setdefault(row["parameter_key"], []).append(row)
     out = {}
     for key, group in groups.items():
@@ -54,7 +59,10 @@ def self_test():
     checks = [([a], "1", None), ([a, b, c], "3", "1"), ([a, b, c, d], "3", "4"), ([a, bad], "1", None),
               # a later or undated VERIFIED tie must not outrank the earlier holder
               ([row("6", 60, "Eve", "2026-12-13", status="VERIFIED"), a], "1", "6"),
-              ([row("7", 57, "Eve", "unknown", status="VERIFIED"), c], "3", "7")]
+              ([row("7", 57, "Eve", "unknown", status="VERIFIED"), c], "3", "7"),
+              # a later RETRACTED row takes out the row it names, which itself stays unchanged
+              ([a, row("8", 50, "Fay", "2026"), dict(row("9", 50, "Fay", "2026", "RETRACTED", "RETRACTED"),
+                                                     supersedes_entry_id="8")], "1", None)]
     for rows, one, two in checks:
         first, second = top2(list(rows))["P"]
         if (first["entry_id"], second and second["entry_id"]) != (one, two):

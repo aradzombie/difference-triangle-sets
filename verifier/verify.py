@@ -178,6 +178,9 @@ def check_table(root):
     for key in sorted({(n, k) for n in RULERS for k in MARKS} ^ set(seen)):
         errors.append(f"dts.csv {key[0]}x{key[1]}: missing from or outside the declared range")
     withdrawals = {r["supersedes_entry_id"]: r for r in history if r["event_reason"].startswith("Witness withdrawn ")}
+    # History only grows (RULES.md): a later row supersedes or retracts an earlier one by naming it.
+    named_later = {r["supersedes_entry_id"] for r in history if r["supersedes_entry_id"]}
+    retracted = top2.retracted(history)
     ids = {}
     for row in history:
         label = f"history.csv {row['entry_id']}"
@@ -193,8 +196,16 @@ def check_table(root):
                 need(row["supersedes_entry_id"] in ids, "supersedes an entry not listed above it")
                 need(ids[row["supersedes_entry_id"]]["parameter_key"] == row["parameter_key"], "supersedes another size")
             need(key in seen, "size not in dts.csv")
-            if row["record_state"] == "ACTIVE":
-                need(value == int(seen[key]["best_scope"]), "ACTIVE value is not the table's best_scope")
+            best = int(seen[key]["best_scope"])
+            if row["record_state"] == "RETRACTED":
+                need(row["supersedes_entry_id"] and len(row["event_reason"].strip()) >= 12,
+                     "a RETRACTED entry names the entry it retracts and gives the reason")
+            elif row["entry_id"] in retracted:
+                pass  # taken out by a later RETRACTED entry; its old cells stay as they were
+            elif row["record_state"] == "ACTIVE" and row["entry_id"] in named_later:
+                need(value >= best, "ACTIVE value beats the table's best_scope")  # superseded by a later row
+            elif row["record_state"] == "ACTIVE":
+                need(value == best, "ACTIVE value is not the table's best_scope")
             elif row["record_state"] == "SUPERSEDED":
                 need(value > int(seen[key]["best_scope"]), "SUPERSEDED value is not worse than best_scope")
             later = withdrawals.get(row["entry_id"])
@@ -203,7 +214,8 @@ def check_table(root):
                      "withdrawal entry is for another result")
                 need(later["status"] == "CITED" and row["staged_sha256"] in later["event_reason"],
                      "withdrawal entry must be CITED and name the old digest")
-            used.add(check_witness_cells(root, row, *key, value, withdrawn=later is not None))
+            gone = later is not None or (row["entry_id"] in retracted and row["status"] == "STAGED")
+            used.add(check_witness_cells(root, row, *key, value, withdrawn=gone))
             ids[row["entry_id"]] = row
             counts["history"] += 1
         except (Bad, OSError) as exc:
